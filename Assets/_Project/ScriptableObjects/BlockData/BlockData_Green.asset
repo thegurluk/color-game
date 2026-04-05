@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa64041e9073d9d45b0298171960c78e, type: 3}
+  m_Name: BlockData_Green
+  m_EditorClassIdentifier: Assembly-CSharp::Game.Core.BlockData
+  blockColor: 4
+  blockMaterial: {fileID: 2100000, guid: ee60d15ce07a8ec4b820fc7cb37ff97e, type: 2}
+  baseSpawnWeight: 1
+  highlightColor: {r: 0, g: 1, b: 0, a: 1}
+  particleEffectPrefab: {fileID: 0}
