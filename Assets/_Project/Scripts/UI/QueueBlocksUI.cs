@@ -75,20 +75,20 @@ namespace Game.Systems
         private void OnBlockClicked(int index)
         {
             Debug.Log($"Button {index} clicked!");
-            
+
             if (!inputEnabled)
             {
                 Debug.Log("Input disabled!");
                 return;
             }
-            
+
             // Check if wave gap is ready (no queuing - block input)
             if (waveAnimator != null && !waveAnimator.CanStartNewWave())
             {
                 Debug.Log("Wave gap not ready - wait!");
                 return;
             }
-            
+
             if (currentQueue == null || index >= currentQueue.Length)
             {
                 Debug.Log($"Queue invalid: currentQueue={currentQueue}, index={index}");
