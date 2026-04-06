@@ -16,14 +16,23 @@ namespace Game.Systems
         [Header("Visual Settings")]
         [SerializeField] private Transform gridRoot;
         [SerializeField] private Vector3 gridOffset = Vector3.zero;
+        
+        [Header("Rail Track")]
+        [SerializeField] private Material railMaterial; // Assign your rail material here
+        [SerializeField] private Color railColor = new Color(0.3f, 0.3f, 0.3f, 0.8f);
+        [SerializeField] private float blockSpacing = 1.1f;
 
         // Grid data structure: [x, y]
         private Block[,] grid;
         private Dictionary<Vector2Int, GameObject> blockObjects = new Dictionary<Vector2Int, GameObject>();
+        private List<GameObject> railObjects = new List<GameObject>();
 
         // Stats
         private int totalBlocksAtStart;
         private int currentBlockCount;
+
+        // Freeze state
+        private bool isMainGridFrozen = false;
 
         // Properties
         public int GridWidth => levelConfig.GridWidth;
@@ -31,10 +40,17 @@ namespace Game.Systems
         public int TotalBlocks => totalBlocksAtStart;
         public int CurrentBlockCount => currentBlockCount;
         public float ClearedPercentage => totalBlocksAtStart > 0 ? (float)(totalBlocksAtStart - currentBlockCount) / totalBlocksAtStart : 0f;
+        public bool IsMainGridFrozen => isMainGridFrozen;
 
         private void Awake()
         {
+            if (levelConfig == null)
+            {
+                Debug.LogError("GridManager: LevelConfig is not assigned in Inspector!");
+                return;
+            }
             InitializeGrid();
+            CreateRailTrack();
         }
 
         /// <summary>
@@ -42,10 +58,88 @@ namespace Game.Systems
         /// </summary>
         private void InitializeGrid()
         {
+            if (levelConfig == null) return;
             grid = new Block[levelConfig.GridWidth, levelConfig.GridHeight];
             blockObjects.Clear();
             totalBlocksAtStart = 0;
             currentBlockCount = 0;
+        }
+        
+        /// <summary>
+        /// Creates visual rail track around the grid where waves travel
+        /// </summary>
+        private void CreateRailTrack()
+        {
+            // Clear old rails
+            foreach (var rail in railObjects)
+            {
+                if (rail != null) Destroy(rail);
+            }
+            railObjects.Clear();
+
+            float railZ = 0.1f; // Slightly behind blocks
+            float waveOffset = 1f * blockSpacing; // Wave is 1 grid unit from main grid
+            float actualRailWidth = 1.0f;
+            int gridWidth = levelConfig.GridWidth;
+            int gridHeight = levelConfig.GridHeight;
+
+            // Left rail (vertical)
+            CreateRailSegment(
+                new Vector3(-waveOffset, (gridHeight - 1) * blockSpacing / 2f, railZ),
+                new Vector3(actualRailWidth, gridHeight * blockSpacing + waveOffset * 2, 0.1f),
+                "LeftRail"
+            );
+
+            // Right rail (vertical)
+            CreateRailSegment(
+                new Vector3(gridWidth * blockSpacing - blockSpacing + waveOffset, (gridHeight - 1) * blockSpacing / 2f, railZ),
+                new Vector3(actualRailWidth, gridHeight * blockSpacing + waveOffset * 2, 0.1f),
+                "RightRail"
+            );
+
+            // Top rail (horizontal)
+            CreateRailSegment(
+                new Vector3((gridWidth - 1) * blockSpacing / 2f, gridHeight * blockSpacing - blockSpacing + waveOffset, railZ),
+                new Vector3(gridWidth * blockSpacing + waveOffset * 2, actualRailWidth, 0.1f),
+                "TopRail"
+            );
+
+            // Bottom rail (horizontal)
+            CreateRailSegment(
+                new Vector3((gridWidth - 1) * blockSpacing / 2f, -waveOffset, railZ),
+                new Vector3(gridWidth * blockSpacing + waveOffset * 2, actualRailWidth, 0.1f),
+                "BottomRail"
+            );
+        }
+
+        private void CreateRailSegment(Vector3 position, Vector3 scale, string name)
+        {
+            GameObject rail = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rail.name = name;
+            rail.transform.parent = gridRoot != null ? gridRoot : transform;
+            rail.transform.localPosition = position;
+            rail.transform.localScale = scale;
+
+            // Remove collider
+            var collider = rail.GetComponent<Collider>();
+            if (collider != null) Destroy(collider);
+
+            // Set material
+            var renderer = rail.GetComponent<MeshRenderer>();
+            if (renderer != null)
+            {
+                if (railMaterial != null)
+                {
+                    renderer.material = railMaterial;
+                }
+                else
+                {
+                    renderer.material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                    renderer.material.color = railColor;
+                }
+            }
+
+            railObjects.Add(rail);
         }
 
         /// <summary>
@@ -139,13 +233,13 @@ namespace Game.Systems
         public List<Block> GetBlocksByColor(BlockColor color)
         {
             List<Block> blocks = new List<Block>();
-            
+
             if (grid == null || levelConfig == null)
             {
                 Debug.LogWarning("Grid or LevelConfig is null!");
                 return blocks;
             }
-            
+
             for (int x = 0; x < levelConfig.GridWidth; x++)
             {
                 for (int y = 0; y < levelConfig.GridHeight; y++)
@@ -283,6 +377,8 @@ namespace Game.Systems
         /// </summary>
         public void ClearGrid()
         {
+            if (grid == null || levelConfig == null) return;
+            
             for (int x = 0; x < levelConfig.GridWidth; x++)
             {
                 for (int y = 0; y < levelConfig.GridHeight; y++)
@@ -312,6 +408,54 @@ namespace Game.Systems
             }
 
             Debug.Log(output);
+        }
+
+        /// <summary>
+        /// Freezes the main grid - blocks cannot be hit
+        /// </summary>
+        public void FreezeMainGrid()
+        {
+            isMainGridFrozen = true;
+            Debug.Log("Main grid FROZEN");
+
+            // Visual effect - dim all blocks
+            foreach (var kvp in blockObjects)
+            {
+                if (kvp.Value != null)
+                {
+                    var renderer = kvp.Value.GetComponent<MeshRenderer>();
+                    if (renderer != null)
+                    {
+                        Color c = renderer.material.color;
+                        c.a = 0.4f;
+                        renderer.material.color = c;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Unfreezes the main grid - blocks can be hit again
+        /// </summary>
+        public void UnfreezeMainGrid()
+        {
+            isMainGridFrozen = false;
+            Debug.Log("Main grid UNFROZEN");
+
+            // Restore visual
+            foreach (var kvp in blockObjects)
+            {
+                if (kvp.Value != null)
+                {
+                    var renderer = kvp.Value.GetComponent<MeshRenderer>();
+                    if (renderer != null)
+                    {
+                        Color c = renderer.material.color;
+                        c.a = 1f;
+                        renderer.material.color = c;
+                    }
+                }
+            }
         }
     }
 }

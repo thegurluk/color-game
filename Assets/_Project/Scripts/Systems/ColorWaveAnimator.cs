@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro;
 using Game.Core;
 
 namespace Game.Systems
@@ -14,14 +15,16 @@ namespace Game.Systems
         [Header("References")]
         [SerializeField] private GridManager gridManager;
         [SerializeField] private MatchSystem matchSystem;
+        [SerializeField] private WizardBlockGrid wizardBlockGrid;
+        [SerializeField] private WizardEventManager wizardEventManager;
 
         [Header("Wave Block Settings")]
-        [SerializeField] private float blockSize = 1f;
+        [SerializeField] private float blockSize = 0.8f; // Slightly smaller to fit in rail
         [SerializeField] private float blockSpacing = 1.1f;
 
         [Header("Animation Settings")]
         [SerializeField] private float moveSpeed = 0.05f; // Time per grid cell
-        [SerializeField] private int borderOffset = 1; // How far outside the grid
+        [SerializeField] private int borderOffset = 1; // 1 grid unit outside main grid
         [SerializeField] private int minWaveDistance = 8; // Minimum cells between waves
 
         [Header("Visual Effects")]
@@ -35,14 +38,14 @@ namespace Game.Systems
         private bool isProcessingQueue = false;
 
         public bool IsAnimating => activeWaves.Count > 0;
-        
+
         /// <summary>
         /// Returns true if a new wave can be started (enough gap from last wave)
         /// </summary>
         public bool CanStartNewWave()
         {
             if (activeWaves.Count == 0) return true;
-            
+
             // Check if the last wave is far enough
             ActiveWave lastWave = activeWaves[activeWaves.Count - 1];
             return lastWave.currentPathIndex >= minWaveDistance;
@@ -159,9 +162,30 @@ namespace Game.Systems
 
         /// <summary>
         /// Tries to hit a matching block from current wave position
+        /// Handles both main grid and wizard blocks
+        /// Priority: Wizard blocks first (if active or must clear), then main grid
         /// </summary>
         private void TryHitBlockFromPosition(WavePosition wavePos, BlockColor color)
         {
+            // Check if wizard blocks should be hit (active wizard OR must clear after escape)
+            bool shouldHitWizardBlocks = wizardEventManager != null && wizardEventManager.HasWizardBlocksToHit;
+
+            // Try wizard blocks first if needed
+            if (shouldHitWizardBlocks && wizardBlockGrid != null)
+            {
+                if (TryHitWizardBlock(wavePos, color))
+                {
+                    return; // Hit a wizard block, don't check main grid
+                }
+            }
+
+            // If main grid is frozen, don't hit it (wizard active or must clear wizard blocks)
+            if (gridManager != null && gridManager.IsMainGridFrozen)
+            {
+                return;
+            }
+
+            // Try main grid
             Vector2Int? targetPos = FindFirstMatchingBlock(wavePos, color);
 
             if (targetPos.HasValue)
@@ -171,12 +195,180 @@ namespace Game.Systems
         }
 
         /// <summary>
+        /// Tries to hit wizard blocks based on wave position
+        /// Returns true if a block was hit
+        /// </summary>
+        private bool TryHitWizardBlock(WavePosition wavePos, BlockColor color)
+        {
+            if (wizardBlockGrid == null) return false;
+
+            // Based on edge, determine which wizard block area to check
+            switch (wavePos.edge)
+            {
+                case EdgeType.Bottom:
+                    // Wave is at bottom - no wizard blocks at bottom
+                    return false;
+
+                case EdgeType.Left:
+                    // Wave is at left edge - check LEFT wizard blocks
+                    // Look from left edge toward center (right direction)
+                    return TryHitWizardBlockInArea(WizardBlockGrid.WizardBlockArea.Left, wavePos.position.y, color);
+
+                case EdgeType.Right:
+                    // Wave is at right edge - check RIGHT wizard blocks
+                    // Look from right edge toward center (left direction)
+                    return TryHitWizardBlockInArea(WizardBlockGrid.WizardBlockArea.Right, wavePos.position.y, color);
+
+                case EdgeType.Top:
+                    // Wave is at top edge - check TOP wizard blocks
+                    // Look from top toward center (down direction)
+                    return TryHitWizardBlockInArea(WizardBlockGrid.WizardBlockArea.Top, wavePos.position.x, color);
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Attempts to hit a wizard block in specified area
+        /// Wave hits the block closest to main grid first
+        /// </summary>
+        private bool TryHitWizardBlockInArea(WizardBlockGrid.WizardBlockArea area, int rowOrColumn, BlockColor color)
+        {
+            if (wizardBlockGrid == null) return false;
+
+            // Wave hits block closest to main grid first:
+            // - Left blocks: wave comes from right, so x=1 (inner) first, then x=0 (outer)
+            // - Right blocks: wave comes from left, so x=0 (inner) first, then x=1 (outer)
+            // - Top blocks: wave comes from bottom, so y=0 (inner) first, then y=1 (outer)
+
+            int maxIndex = 2; // 2 columns/rows
+
+            // Determine iteration order based on area
+            int start, end, step;
+            if (area == WizardBlockGrid.WizardBlockArea.Left)
+            {
+                // Left: x=1 (inner/closer to main grid) first
+                start = maxIndex - 1;
+                end = -1;
+                step = -1;
+            }
+            else
+            {
+                // Right and Top: x=0 or y=0 (inner/closer to main grid) first
+                start = 0;
+                end = maxIndex;
+                step = 1;
+            }
+
+            for (int i = start; i != end; i += step)
+            {
+                Vector2Int pos;
+                if (area == WizardBlockGrid.WizardBlockArea.Top)
+                {
+                    pos = new Vector2Int(rowOrColumn, i);
+                }
+                else
+                {
+                    pos = new Vector2Int(i, rowOrColumn);
+                }
+
+                Block block = wizardBlockGrid.GetBlock(area, pos);
+                if (block != null && !block.IsDestroyed)
+                {
+                    // Found a block - check if color matches
+                    if (block.Color == color)
+                    {
+                        // Hit this block
+                        block.Hit();
+
+                        // Update visual
+                        UpdateWizardBlockVisual(area, pos, block);
+
+                        // Notify for HP update (always, whether destroyed or not)
+                        if (wizardEventManager != null)
+                        {
+                            wizardEventManager.OnWizardBlockHit(1);
+                        }
+
+                        if (block.IsDestroyed)
+                        {
+                            wizardBlockGrid.RemoveBlock(area, pos);
+                        }
+                        return true;
+                    }
+                    else
+                    {
+                        // First block doesn't match - stop looking
+                        return false;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Updates wizard block visual after hit
+        /// </summary>
+        private void UpdateWizardBlockVisual(WizardBlockGrid.WizardBlockArea area, Vector2Int pos, Block block)
+        {
+            Debug.Log($"UpdateWizardBlockVisual called: area={area}, pos={pos}, hit={block.CurrentHit}");
+            
+            GameObject blockObj = wizardBlockGrid.GetBlockObject(area, pos);
+            if (blockObj == null)
+            {
+                Debug.LogWarning($"GetBlockObject returned null for {area} at {pos}");
+                return;
+            }
+
+            if (block.IsDestroyed)
+            {
+                // Block destroyed - hide or destroy visual
+                Debug.Log($"Block destroyed, hiding visual at {pos}");
+                blockObj.SetActive(false);
+            }
+            else
+            {
+                // Update hit text
+                Transform hitTextTransform = blockObj.transform.Find("HitText");
+                if (hitTextTransform != null)
+                {
+                    // Try TextMesh
+                    var textMesh = hitTextTransform.GetComponent<TextMesh>();
+                    if (textMesh != null)
+                    {
+                        textMesh.text = block.CurrentHit.ToString();
+                        Debug.Log($"Updated TextMesh to {block.CurrentHit}");
+                    }
+                    else
+                    {
+                        // Try TextMeshPro
+                        var tmpText = hitTextTransform.GetComponent<TextMeshPro>();
+                        if (tmpText != null)
+                        {
+                            tmpText.text = block.CurrentHit.ToString();
+                            Debug.Log($"Updated TMP to {block.CurrentHit}");
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"No TextMesh or TMP found on HitText at {pos}");
+                        }
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning($"No HitText child found at {pos}");
+                }
+            }
+        }
+
+        /// <summary>
         /// Finds the first block in direction and returns it ONLY if it matches the color
         /// </summary>
         private Vector2Int? FindFirstMatchingBlock(WavePosition wavePos, BlockColor color)
         {
             if (gridManager == null) return null;
-            
+
             int gridWidth = gridManager.GridWidth;
             int gridHeight = gridManager.GridHeight;
 
@@ -240,7 +432,7 @@ namespace Game.Systems
         private void HitSingleBlock(Vector2Int position)
         {
             if (gridManager == null) return;
-            
+
             Block block = gridManager.GetBlock(position);
             if (block == null || block.IsDestroyed) return;
 
@@ -262,39 +454,41 @@ namespace Game.Systems
 
         /// <summary>
         /// Generates path around the grid perimeter
+        /// Wave travels between main grid and wizard blocks (in the gap)
         /// </summary>
         private List<WavePosition> GeneratePerimeterPathWithEdges()
         {
             List<WavePosition> path = new List<WavePosition>();
 
-            int gridWidth = gridManager != null ? gridManager.GridWidth : 8;
-            int gridHeight = gridManager != null ? gridManager.GridHeight : 6;
+            int gridWidth = gridManager != null ? gridManager.GridWidth : 6;
+            int gridHeight = gridManager != null ? gridManager.GridHeight : 8;
 
+            // Wave always goes around MAIN GRID only (between main grid and wizard blocks)
             int minX = -borderOffset;
             int maxX = gridWidth - 1 + borderOffset;
             int minY = -borderOffset;
             int maxY = gridHeight - 1 + borderOffset;
 
             // Bottom edge (left to right)
-            for (int x = 0; x < gridWidth; x++)
+            for (int x = minX; x <= maxX; x++)
             {
                 path.Add(new WavePosition(new Vector2Int(x, minY), EdgeType.Bottom));
             }
 
             // Right edge (bottom to top)
-            for (int y = 0; y < gridHeight; y++)
+            for (int y = minY; y <= maxY; y++)
             {
                 path.Add(new WavePosition(new Vector2Int(maxX, y), EdgeType.Right));
             }
 
             // Top edge (right to left)
-            for (int x = gridWidth - 1; x >= 0; x--)
+            for (int x = maxX; x >= minX; x--)
             {
                 path.Add(new WavePosition(new Vector2Int(x, maxY), EdgeType.Top));
             }
 
             // Left edge (top to bottom)
-            for (int y = gridHeight - 1; y >= 0; y--)
+            for (int y = maxY; y >= minY; y--)
             {
                 path.Add(new WavePosition(new Vector2Int(minX, y), EdgeType.Left));
             }
@@ -304,6 +498,8 @@ namespace Game.Systems
 
         private Vector3 GridToWorldPosition(Vector2Int gridPos)
         {
+            // Wave travels 2 units outside main grid (borderOffset = 2)
+            // This positions wave between main grid and wizard blocks
             float x = gridPos.x * blockSpacing;
             float y = gridPos.y * blockSpacing;
             return new Vector3(x, y, -0.5f);
@@ -366,7 +562,7 @@ namespace Game.Systems
         public void StopAnimation()
         {
             StopAllCoroutines();
-            
+
             // Clean up all active waves
             foreach (var wave in activeWaves)
             {

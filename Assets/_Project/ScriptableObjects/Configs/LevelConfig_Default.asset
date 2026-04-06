@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7afd790d26aaa64478d3ced79bf7d4df, type: 3}
   m_Name: LevelConfig_Default
   m_EditorClassIdentifier: Assembly-CSharp::Game.Configs.LevelConfig
-  gridWidth: 8
-  gridHeight: 6
+  gridWidth: 6
+  gridHeight: 8
   blockSpacing: 1.1
   redPercentage: 30
   bluePercentage: 25

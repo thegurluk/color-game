@@ -21,6 +21,8 @@ namespace Game.Gameplay
         [SerializeField] private RewardSystem rewardSystem;
         [SerializeField] private InputHandler inputHandler;
         [SerializeField] private PlayerInventory playerInventory;
+        [SerializeField] private WizardEventManager wizardEventManager;
+        [SerializeField] private WizardBlockGrid wizardBlockGrid;
 
         [Header("Configurations")]
         [SerializeField] private LevelConfig levelConfig;
@@ -40,7 +42,10 @@ namespace Game.Gameplay
         private void Awake()
         {
             ValidateReferences();
+        }
 
+        private void Start()
+        {
             if (autoStartOnAwake)
             {
                 StartNewGame();
@@ -62,6 +67,14 @@ namespace Game.Gameplay
             GameEvents.OnWizardDefeated += OnWizardDefeated;
             GameEvents.OnColorSelected += OnColorSelected;
             GameEvents.OnGameOver += OnGameOver;
+
+            // Subscribe to wizard event manager
+            if (wizardEventManager != null)
+            {
+                wizardEventManager.OnWizardAppear += HandleWizardAppear;
+                wizardEventManager.OnWizardDeath += HandleWizardDeath;
+                wizardEventManager.OnWizardEscape += HandleWizardEscape;
+            }
         }
 
         private void OnDisable()
@@ -71,6 +84,32 @@ namespace Game.Gameplay
             GameEvents.OnWizardDefeated -= OnWizardDefeated;
             GameEvents.OnColorSelected -= OnColorSelected;
             GameEvents.OnGameOver -= OnGameOver;
+
+            // Unsubscribe from wizard event manager
+            if (wizardEventManager != null)
+            {
+                wizardEventManager.OnWizardAppear -= HandleWizardAppear;
+                wizardEventManager.OnWizardDeath -= HandleWizardDeath;
+                wizardEventManager.OnWizardEscape -= HandleWizardEscape;
+            }
+        }
+
+        private void HandleWizardAppear()
+        {
+            Debug.Log("GameManager: Wizard appeared!");
+            currentState = GameState.WizardEvent;
+        }
+
+        private void HandleWizardDeath()
+        {
+            Debug.Log("GameManager: Wizard defeated!");
+            currentState = GameState.Playing;
+        }
+
+        private void HandleWizardEscape()
+        {
+            Debug.Log("GameManager: Wizard escaped - penalty applied!");
+            currentState = GameState.Playing;
         }
 
         /// <summary>
@@ -125,6 +164,8 @@ namespace Game.Gameplay
             if (queueManager != null) queueManager.ResetQueue();
             if (wizardSystem != null) wizardSystem.ResetWizard();
             if (timerSystem != null) timerSystem.ResetTimer();
+            if (wizardEventManager != null) wizardEventManager.ResetWizard();
+            if (wizardBlockGrid != null) wizardBlockGrid.ClearAllBlocks();
         }
 
         /// <summary>
@@ -289,6 +330,7 @@ namespace Game.Gameplay
         Idle,
         Loading,
         Playing,
+        WizardEvent,
         Paused,
         Won,
         Lost

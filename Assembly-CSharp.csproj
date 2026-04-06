@@ -65,6 +65,7 @@
     <Compile Include="Assets\_Project\Scripts\Gameplay\Timer\TimerSystem.cs" />
     <Compile Include="Assets\_Project\Scripts\Core\Data\Block.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Grid\LevelGenerator.cs" />
+    <Compile Include="Assets\_Project\Scripts\Systems\WizardBlockGrid.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Data\Block.cs" />
     <Compile Include="Assets\_Project\Scripts\Core\GameManager.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Wizard\WizardSystem.cs" />
@@ -108,12 +109,14 @@
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\CameraController.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\Benchmark03.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Grid\BlockView.cs" />
+    <Compile Include="Assets\_Project\Scripts\Systems\WizardEventManager.cs" />
     <Compile Include="Assets\_Project\Scripts\Configs\GameConfig.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\DropdownSample.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\VertexColorCycler.cs" />
     <Compile Include="Assets\_Project\Scripts\Systems\QueueManager.cs" />
     <Compile Include="Assets\_Project\Scripts\Systems\MatchSystem.cs" />
     <Compile Include="Assets\_Project\Scripts\Configs\WizardConfig.cs" />
+    <Compile Include="Assets\_Project\Scripts\UI\WizardUI.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\ObjectSpin.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TMP_PhoneNumberValidator.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Grid\GridVisualizer.cs" />
@@ -129,6 +132,7 @@
     <Compile Include="Assets\_Project\Scripts\Gameplay\BlockController.cs" />
     <Compile Include="Assets\_Project\Scripts\Core\Data\BlockData.cs" />
     <Compile Include="Assets\TextMesh Pro\Examples &amp; Extras\Scripts\TextMeshProFloatingText.cs" />
+    <Compile Include="Assets\_Project\Scripts\Systems\WizardTimer.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Queue\QueueManager.cs" />
     <Compile Include="Assets\_Project\Scripts\Gameplay\Data\BlockColor.cs" />
   </ItemGroup>

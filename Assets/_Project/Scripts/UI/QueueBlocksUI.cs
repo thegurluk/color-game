@@ -15,6 +15,8 @@ namespace Game.Systems
         [SerializeField] private PlayerInventory playerInventory;
         [SerializeField] private ColorWaveAnimator waveAnimator;
         [SerializeField] private GridManager gridManager;
+        [SerializeField] private WizardBlockGrid wizardBlockGrid;
+        [SerializeField] private WizardEventManager wizardEventManager;
 
         [Header("Block Buttons (5 total)")]
         [SerializeField] private Button[] blockButtons = new Button[5];
@@ -51,12 +53,18 @@ namespace Game.Systems
 
         private void SetupButtonListeners()
         {
+            Debug.Log($"Setting up {blockButtons.Length} button listeners");
             for (int i = 0; i < blockButtons.Length; i++)
             {
                 if (blockButtons[i] != null)
                 {
                     int index = i; // Capture for closure
                     blockButtons[i].onClick.AddListener(() => OnBlockClicked(index));
+                    Debug.Log($"Button {i} listener added: {blockButtons[i].name}");
+                }
+                else
+                {
+                    Debug.LogWarning($"Button {i} is NULL!");
                 }
             }
         }
@@ -66,21 +74,39 @@ namespace Game.Systems
         /// </summary>
         private void OnBlockClicked(int index)
         {
-            if (!inputEnabled) return;
+            Debug.Log($"Button {index} clicked!");
+            
+            if (!inputEnabled)
+            {
+                Debug.Log("Input disabled!");
+                return;
+            }
             
             // Check if wave gap is ready (no queuing - block input)
-            if (waveAnimator != null && !waveAnimator.CanStartNewWave()) return;
+            if (waveAnimator != null && !waveAnimator.CanStartNewWave())
+            {
+                Debug.Log("Wave gap not ready - wait!");
+                return;
+            }
             
-            if (currentQueue == null || index >= currentQueue.Length) return;
+            if (currentQueue == null || index >= currentQueue.Length)
+            {
+                Debug.Log($"Queue invalid: currentQueue={currentQueue}, index={index}");
+                return;
+            }
 
             BlockColor color = currentQueue[index];
 
-            if (color == BlockColor.None) return;
-
-            // Check if this color exists on grid
-            if (gridManager != null && !gridManager.HasColorOnBoard(color))
+            if (color == BlockColor.None)
             {
-                Debug.Log($"No {color} blocks on the grid!");
+                Debug.Log("Color is None!");
+                return;
+            }
+
+            // Check if this color exists on grid (main grid OR wizard blocks)
+            if (!HasColorAvailable(color))
+            {
+                Debug.Log($"No {color} blocks available!");
                 return;
             }
 
@@ -149,8 +175,8 @@ namespace Game.Systems
                     if (blockImages[i] != null)
                         blockImages[i].color = GetColor(color);
 
-                    // Check if usable (color exists on grid)
-                    bool usable = gridManager == null || gridManager.HasColorOnBoard(color);
+                    // Check if usable (color exists on grid OR wizard blocks)
+                    bool usable = HasColorAvailable(color);
                     if (blockButtons[i] != null)
                         blockButtons[i].interactable = usable;
                 }
@@ -189,6 +215,29 @@ namespace Game.Systems
                 BlockColor.Green => greenColor,
                 _ => Color.gray
             };
+        }
+
+        /// <summary>
+        /// Check if color is available to hit (main grid or wizard blocks)
+        /// </summary>
+        private bool HasColorAvailable(BlockColor color)
+        {
+            // Check wizard blocks first if wizard event is active
+            bool wizardActive = wizardEventManager != null && wizardEventManager.HasWizardBlocksToHit;
+            if (wizardActive && wizardBlockGrid != null)
+            {
+                if (wizardBlockGrid.HasColorOnBoard(color))
+                    return true;
+            }
+
+            // Check main grid (only if not frozen)
+            if (gridManager != null && !gridManager.IsMainGridFrozen)
+            {
+                if (gridManager.HasColorOnBoard(color))
+                    return true;
+            }
+
+            return false;
         }
 
         public void SetInputEnabled(bool enabled)
